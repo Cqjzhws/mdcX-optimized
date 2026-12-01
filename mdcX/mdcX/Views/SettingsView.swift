@@ -10,8 +10,12 @@ import UIKit
 
 struct SettingsView: View {
     @ObservedObject private var settings = AppSettings.shared
+    @ObservedObject private var license = LicenseManager.shared
     let logStore: LogStore
     @State private var showResetConfirm = false
+    @State private var codeInput = ""
+    @State private var codeMessage: String? = nil
+    @State private var showQR = false
 
     var body: some View {
         List {
@@ -56,45 +60,76 @@ struct SettingsView: View {
                 HStack {
                     Text("授权状态")
                     Spacer()
-                    Text(LicenseManager.shared.activated
+                    Text(license.activated
                          ? "已激活"
-                         : (LicenseManager.shared.isLocked
+                         : (license.isLocked
                             ? "试用已结束"
-                            : "试用剩余 \(LicenseManager.shared.remainingDays) 天"))
-                        .foregroundColor(LicenseManager.shared.activated
+                            : "试用剩余 \(license.remainingDays) 天"))
+                        .foregroundColor(license.activated
                                          ? Color(red: 0.45, green: 0.85, blue: 0.65)
                                          : .white.opacity(0.55))
                 }
                 .listRowBackground(Color.white.opacity(0.045))
 
-                if !LicenseManager.shared.activated {
+                if !license.activated {
                     HStack {
                         Text("设备码")
                         Spacer()
-                        Text(LicenseManager.shared.deviceCode)
+                        Text(license.deviceCode)
                             .font(.system(size: 12, weight: .semibold, design: .monospaced))
                             .foregroundColor(.white.opacity(0.55))
                         Button {
-                            UIPasteboard.general.string = LicenseManager.shared.deviceCode
+                            UIPasteboard.general.string = license.deviceCode
                         } label: { Image(systemName: "doc.on.doc") }
                         .buttonStyle(.plain)
                     }
                     .listRowBackground(Color.white.opacity(0.045))
 
+                    // v2.6.2：试用期内也能直接激活，不必等到期被锁
+                    HStack(spacing: 10) {
+                        TextField("输入激活码 XXXX-XXXX", text: $codeInput)
+                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                            .textInputAutocapitalization(.characters)
+                            .autocorrectionDisabled()
+                        Button("激活") {
+                            if license.activate(with: codeInput) {
+                                codeMessage = "激活成功，已解锁全部功能"
+                                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                            } else {
+                                codeMessage = "激活码不正确，请核对设备码后重试"
+                                UINotificationFeedbackGenerator().notificationOccurred(.error)
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(codeInput.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                    .listRowBackground(Color.white.opacity(0.045))
+
+                    if let m = codeMessage {
+                        Text(m)
+                            .font(.system(size: 12))
+                            .foregroundColor(m.hasPrefix("激活成功")
+                                             ? Color(red: 0.45, green: 0.85, blue: 0.65)
+                                             : .orange)
+                            .listRowBackground(Color.white.opacity(0.045))
+                    }
+
                     if let p = Bundle.main.path(forResource: "OwnerQR", ofType: "jpg"),
                        let ui = UIImage(contentsOfFile: p) {
                         VStack(spacing: 8) {
-                            Text("扫码联系我，凭设备码换激活码")
+                            Text("扫码联系我，凭设备码换激活码（点图放大）")
                                 .font(.system(size: 12))
                                 .foregroundColor(.white.opacity(0.45))
                             Image(uiImage: ui)
                                 .resizable()
                                 .interpolation(.none)
                                 .scaledToFit()
-                                .frame(width: 150, height: 150)
-                                .padding(8)
+                                .frame(width: 280, height: 280)
+                                .padding(10)
                                 .background(Color.white)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .onTapGesture { showQR = true }
                         }
                         .frame(maxWidth: .infinity)
                         .listRowBackground(Color.white.opacity(0.045))
@@ -177,6 +212,27 @@ struct SettingsView: View {
             }
         } message: {
             Text("将清空收藏列表与「上次已应用」标记，不影响已备份的系统文件。")
+        }
+        .fullScreenCover(isPresented: $showQR) {
+            ZStack {
+                Color.black.ignoresSafeArea()
+                if let p = Bundle.main.path(forResource: "OwnerQR", ofType: "jpg"),
+                   let ui = UIImage(contentsOfFile: p) {
+                    Image(uiImage: ui)
+                        .resizable()
+                        .interpolation(.none)
+                        .scaledToFit()
+                        .padding(20)
+                }
+                VStack {
+                    Spacer()
+                    Text("点按任意位置关闭")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.6))
+                        .padding(.bottom, 40)
+                }
+            }
+            .onTapGesture { showQR = false }
         }
     }
 
