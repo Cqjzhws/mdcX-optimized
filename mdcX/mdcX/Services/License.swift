@@ -218,10 +218,11 @@ struct LicenseLockView: View {
                                 .resizable()
                                 .interpolation(.none)
                                 .scaledToFit()
-                                .frame(width: 190, height: 190)
-                                .padding(10)
+                                .frame(width: 280, height: 280)
+                                .padding(12)
                                 .background(Color.white)
-                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .onTapGesture { showQR = true }
                         } else {
                             Text("二维码资源缺失（OwnerQR.jpg）")
                                 .font(.system(size: 12))
@@ -235,6 +236,26 @@ struct LicenseLockView: View {
                     .padding(.bottom, 60)
                 }
             }
+        }
+        .fullScreenCover(isPresented: $showQR) {
+            ZStack {
+                Color.black.ignoresSafeArea()
+                if let qr = qrImage {
+                    Image(uiImage: qr)
+                        .resizable()
+                        .interpolation(.none)
+                        .scaledToFit()
+                        .padding(20)
+                }
+                VStack {
+                    Spacer()
+                    Text("点按任意位置关闭")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.6))
+                        .padding(.bottom, 40)
+                }
+            }
+            .onTapGesture { showQR = false }
         }
     }
 }
