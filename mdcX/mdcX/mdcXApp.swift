@@ -133,9 +133,12 @@ struct mdcXApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .preferredColorScheme(.dark)
-                .onAppear { AppSettings.shared.hasLaunched = true }
+            // 试用期闸门：到期后盖全屏锁，RootView 根本不进入
+            LicenseGateView {
+                RootView()
+            }
+            .preferredColorScheme(.dark)
+            .onAppear { AppSettings.shared.hasLaunched = true }
         }
     }
 }
