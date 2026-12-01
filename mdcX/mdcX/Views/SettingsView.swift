@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 struct SettingsView: View {
     @ObservedObject private var settings = AppSettings.shared
@@ -49,6 +50,57 @@ struct SettingsView: View {
                 }
                 .listRowBackground(Color.white.opacity(0.045))
             } header: { header("主题强调色", icon: "paintpalette.fill") }
+
+            // MARK: 授权与联系
+            Section {
+                HStack {
+                    Text("授权状态")
+                    Spacer()
+                    Text(LicenseManager.shared.activated
+                         ? "已激活"
+                         : (LicenseManager.shared.isLocked
+                            ? "试用已结束"
+                            : "试用剩余 \(LicenseManager.shared.remainingDays) 天"))
+                        .foregroundColor(LicenseManager.shared.activated
+                                         ? Color(red: 0.45, green: 0.85, blue: 0.65)
+                                         : .white.opacity(0.55))
+                }
+                .listRowBackground(Color.white.opacity(0.045))
+
+                if !LicenseManager.shared.activated {
+                    HStack {
+                        Text("设备码")
+                        Spacer()
+                        Text(LicenseManager.shared.deviceCode)
+                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            .foregroundColor(.white.opacity(0.55))
+                        Button {
+                            UIPasteboard.general.string = LicenseManager.shared.deviceCode
+                        } label: { Image(systemName: "doc.on.doc") }
+                        .buttonStyle(.plain)
+                    }
+                    .listRowBackground(Color.white.opacity(0.045))
+
+                    if let p = Bundle.main.path(forResource: "OwnerQR", ofType: "jpg"),
+                       let ui = UIImage(contentsOfFile: p) {
+                        VStack(spacing: 8) {
+                            Text("扫码联系我，凭设备码换激活码")
+                                .font(.system(size: 12))
+                                .foregroundColor(.white.opacity(0.45))
+                            Image(uiImage: ui)
+                                .resizable()
+                                .interpolation(.none)
+                                .scaledToFit()
+                                .frame(width: 150, height: 150)
+                                .padding(8)
+                                .background(Color.white)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .listRowBackground(Color.white.opacity(0.045))
+                    }
+                }
+            } header: { header("授权与联系", icon: "key.fill") }
 
             // MARK: 动画速度
             Section {
