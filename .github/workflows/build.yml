@@ -181,6 +181,12 @@ jobs:
             echo "Copied Owner.jpg for 极速IOS 配置器"
           fi
 
+          # 授权页「联系我」二维码（试用到期后展示）
+          if [ -f "${GITHUB_WORKSPACE}/PortedResources/OwnerQR.jpg" ]; then
+            cp "${GITHUB_WORKSPACE}/PortedResources/OwnerQR.jpg" "$APP_PATH/OwnerQR.jpg"
+            echo "Copied OwnerQR.jpg for 授权页"
+          fi
+
           echo "== Embedded entitlements =="
           codesign -d --entitlements - "$APP_PATH/mdcX" 2>&1 | head -40 || true
           ls -la "$APP_PATH"
