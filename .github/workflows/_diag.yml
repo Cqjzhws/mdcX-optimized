@@ -1,0 +1,20 @@
+name: DIAG ubuntu runner probe
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  probe-ubuntu:
+    runs-on: ubuntu-latest
+    steps:
+      - name: probe
+        run: echo "UBUNTU_OK $(date -u)"
+  probe-macos-latest:
+    runs-on: macos-latest
+    steps:
+      - name: probe
+        run: echo "MACOS_LATEST_OK $(date -u) $(sw_vers -productVersion)"
+  probe-macos-15:
+    runs-on: macos-15
+    steps:
+      - name: probe
+        run: echo "MACOS_15_OK $(date -u) $(sw_vers -productVersion)"
