@@ -82,6 +82,13 @@ struct DaemonView: View {
         }
     }
 
+    /// 一键还原全部：本机存在、且当前处于禁用状态的全部项。
+    /// 不依赖快照 —— 快照只记录本 App 改过的项，这里要能还原任何来源的禁用状态。
+    private var restorableLabels: [String] {
+        DaemonRegistry.actionable.map { $0.label }
+            .filter { installed.contains($0) && disabledLabels.contains($0) }
+    }
+
     /// 本机存在但精选清单里没有解释的条目数 —— 也就是「全部标签」页的增量。
     private var unguidedCount: Int {
         installed.filter { !DaemonRegistry.hasGuide($0) }.count
@@ -118,6 +125,14 @@ struct DaemonView: View {
                             Label(scene.displayName, systemImage: scene.icon)
                         }
                     }
+                    Divider()
+                    Button {
+                        confirmEnableAll()
+                    } label: {
+                        Label("一键还原全部（重新启用）",
+                              systemImage: "arrow.counterclockwise.circle.fill")
+                    }
+                    .disabled(disabledLabels.isEmpty)
                 } label: {
                     HStack(spacing: 4) {
                         if isWorking {
@@ -632,7 +647,8 @@ struct DaemonView: View {
                 workingText = "\(idx + 1)/\(total)"
             }
         }, completion: { result in
-            for label in result.changed { disabledLabels.insert(label) }
+            // 读回磁盘真实状态：禁用到底有没有生效，以这里读到的为准
+            disabledLabels = DaemonManager.readDisabledLabels()
             sessionDisabled += result.succeeded
             isWorking = false
             isBusy = false
@@ -647,6 +663,13 @@ struct DaemonView: View {
                 for item in result.failures.prefix(3) {
                     logStore.append("失败：\(item.label)（code \(item.code)）", level: .error)
                 }
+            }
+            if result.succeeded > 0 {
+                let applied = result.changed.filter { disabledLabels.contains($0) }.count
+                logStore.append("读回校验：\(applied)/\(result.succeeded) 项确实处于禁用",
+                                level: applied == result.succeeded ? .success : .warn)
+            } else {
+                logStore.append("读回校验：没有任何一项真正写入，禁用未生效", level: .warn)
             }
             logStore.append("重启设备后生效", level: .info)
             if result.succeeded > 0 { self.requestReboot() }
@@ -671,6 +694,61 @@ struct DaemonView: View {
                 performBatch(targets, name: "一键全部禁用")
             },
             secondaryButton: .cancel())
+    }
+
+    // MARK: 一键还原全部
+
+    private func confirmEnableAll() {
+        let labels = restorableLabels
+        guard !labels.isEmpty else {
+            logStore.append("当前没有被禁用的守护进程，无需还原（说明之前的禁用并未写入）", level: .warn)
+            return
+        }
+        alertItem = AlertItem(
+            title: Text("一键还原全部"),
+            message: Text("将重新启用当前处于禁用状态的 \(labels.count) 项守护进程。\n\n执行完会读回 disabled.plist，告诉你真实生效了多少项，可用来验证禁用到底有没有起作用。"),
+            primaryButton: .destructive(Text("全部还原（\(labels.count) 项）")) {
+                performEnableAll(labels)
+            },
+            secondaryButton: .cancel())
+    }
+
+    private func performEnableAll(_ labels: [String]) {
+        isBusy = true
+        isWorking = true
+        workingText = "还原中…"
+        logStore.append("开始执行「一键还原全部」（\(labels.count) 项）", level: .info)
+
+        DaemonManager.applyBatch(labels, disabled: false,
+                                 progress: { idx, total, _ in
+            withAnimation(.easeOut(duration: settings.anim)) {
+                workingText = "\(idx + 1)/\(total)"
+            }
+        }, completion: { result in
+            // 以磁盘读回为准，刷新界面状态
+            disabledLabels = DaemonManager.readDisabledLabels()
+            sessionEnabled += result.succeeded
+            isWorking = false
+            isBusy = false
+            workingText = ""
+
+            if result.failed == 0 {
+                logStore.append("「一键还原全部」完成：重新启用 \(result.succeeded) 项，跳过 \(result.skipped) 项",
+                                level: .success)
+            } else {
+                logStore.append("「一键还原全部」完成：成功 \(result.succeeded) 项，失败 \(result.failed) 项",
+                                level: .warn)
+                for item in result.failures.prefix(3) {
+                    logStore.append("失败：\(item.label)（code \(item.code)）", level: .error)
+                }
+            }
+
+            let stillDisabled = labels.filter { disabledLabels.contains($0) }.count
+            logStore.append("读回校验：仍有 \(stillDisabled)/\(labels.count) 项处于禁用",
+                            level: stillDisabled == 0 ? .success : .warn)
+            logStore.append("守护进程状态需重启设备后完全生效", level: .info)
+            snapshots = DaemonBackup.list()
+        })
     }
 
     // MARK: 重启设备
