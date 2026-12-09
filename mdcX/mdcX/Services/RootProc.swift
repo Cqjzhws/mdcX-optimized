@@ -443,28 +443,32 @@ enum RootProc {
     /// 但落点改用 App 私有临时目录 —— 不进 iTunes/iCloud 备份，也不会
     /// 在用户文档目录里留下肉眼可见的残留。
     static func readFileAsRoot(_ path: String) -> Data? {
-        guard let cp = cpTool else { return nil }
         let tmp = (NSTemporaryDirectory() as NSString)
             .appendingPathComponent("mdcx_rootread_\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(atPath: tmp) }
+
+        // 首选：以 root 再起一份自身，在进程内读文件（不依赖 cp/mv）
+        if hasPersonaEntitlement {
+            let code = TSRootSpawn.spawnSelfAsRootWaiting(
+                forExit: [TSFileHelperFlag, "copy", path, tmp], timeout: 20)
+            if code == 0 { return FileManager.default.contents(atPath: tmp) }
+        }
+
+        guard let cp = cpTool else { return nil }
         guard runPrivileged(cp, arguments: [path, tmp]) == 0 else { return nil }
         return FileManager.default.contents(atPath: tmp)
     }
 
     /// 以 root 原子写入任意路径。
     ///
-    /// 做法：内容先落到**目标所在目录**的临时文件，再 rename 覆盖。
-    /// 同目录才能保证第二步是原子替换；直接 `cp` 到目标的话，
-    /// 写一半失败会把系统状态文件截断，对 disabled.plist 这种文件不可接受。
+    /// 首选：以 root 再起一份自身，在进程内用 POSIX 写临时文件 + rename 覆盖。
+    /// 设备上可能没有 cp/mv（2.6.x 上真实踩到，报 -410），所以不再依赖外部二进制。
+    /// 兜底才退回 cp/mv 方案。
     ///
     /// - Returns: 0 成功；-410 找不到 cp/mv；-411 本地临时文件写入失败；
     ///            -412 复制到目标目录失败；-413 替换失败；-414 读回校验不一致
     @discardableResult
     static func writeFileAsRoot(_ data: Data, to path: String) -> Int32 {
-        guard let cp = cpTool, let mv = mvTool else {
-            NSLog("[RootProc] writeFileAsRoot: 找不到 cp/mv")
-            return -410
-        }
         let dir  = (path as NSString).deletingLastPathComponent
         let name = (path as NSString).lastPathComponent
         let staging = (dir as NSString).appendingPathComponent(".mdcx_\(name).new")
@@ -477,6 +481,34 @@ enum RootProc {
         } catch {
             NSLog("[RootProc] writeFileAsRoot: 本地临时文件写入失败 %@", error.localizedDescription)
             return -411
+        }
+
+        // 首选：root 文件助手（不依赖 cp/mv）
+        if hasPersonaEntitlement {
+            let verify = (NSTemporaryDirectory() as NSString)
+                .appendingPathComponent("mdcx_rootverify_\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(atPath: verify) }
+            let code = TSRootSpawn.spawnSelfAsRootWaiting(
+                forExit: [TSFileHelperFlag, "write", local, path, verify], timeout: 30)
+            switch code {
+            case 0:
+                guard let back = FileManager.default.contents(atPath: verify), back == data else {
+                    NSLog("[RootProc] writeFileAsRoot: 助手读回校验不一致")
+                    return -414
+                }
+                return 0
+            case 11: return -411
+            case 12: return -412
+            case 13: return -413
+            case 14: return -414
+            case -200, -201, -202: break   // 助手没起来，退回 cp/mv
+            default: return -412
+            }
+        }
+
+        guard let cp = cpTool, let mv = mvTool else {
+            NSLog("[RootProc] writeFileAsRoot: 找不到 cp/mv")
+            return -410
         }
 
         // 清掉上次可能残留的 staging，避免干扰
