@@ -83,6 +83,11 @@ struct RootView: View {
 @main
 struct mdcXEntry {
     static func main() {
+        // root 文件助手：以 root 再起一份自身，在进 UI 前完成 disabled.plist 的读写。
+        // 设备上可能没有 cp/mv，这条路不再依赖外部二进制。
+        if TSRootSpawn.performFileHelperIfNeeded() {
+            return
+        }
         // mdcX 自身的重启助手：--mdcx-reboot-helper
         //
         // 极速IOS 源码里的 SIOReboot() 会以 persona 99 / uid0 重新 spawn 自身并带
