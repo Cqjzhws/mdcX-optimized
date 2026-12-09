@@ -37,6 +37,19 @@ NS_ASSUME_NONNULL_BEGIN
 /// 特权重启助手使用的参数标记。主程序带此参数启动时不会进入 UI。
 extern NSString *const TSRebootHelperFlag;
 
+/// 文件助手使用的参数标记。主程序带此参数启动时不会进入 UI，
+/// 而是在 root 进程内直接读写文件，不再依赖设备上可能缺失的 cp/mv。
+///
+/// 用法（均由 App 自身以 root spawn，参数紧随标记之后）：
+///   --mdcx-file-helper copy  <源> <目标>            （root 读取，供父进程校验）
+///   --mdcx-file-helper write <源> <目标> <校验副本>  （root 原子替换并回写校验副本）
+extern NSString *const TSFileHelperFlag;
+
+/// 若本次启动是「文件助手」，在 root 进程内完成文件操作后 `_exit`，
+/// 返回值恒为 YES；否则返回 NO，调用方继续正常启动。
+/// 调用点必须在 main 最开头（与重启助手同一时机）。
++ (BOOL)performFileHelperIfNeeded;
+
 /// 本次启动是否为「重启助手」模式。
 + (BOOL)isRebootHelperLaunch;
 
