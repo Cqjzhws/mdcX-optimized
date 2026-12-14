@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 import Combine
 
 // MARK: - 主题
@@ -61,9 +62,10 @@ enum AnimSpeed: Int, CaseIterable {
 
     var duration: Double {
         switch self {
-        case .instant: return 0.06
-        case .fast:    return 0.12
-        case .smooth:  return 0.22
+        // 极速档彻底不做过渡：页面切换、列表反馈都按瞬时处理
+        case .instant: return 0
+        case .fast:    return 0.10
+        case .smooth:  return 0.20
         }
     }
 }
@@ -104,8 +106,11 @@ final class AppSettings: ObservableObject {
         get { AnimSpeed(rawValue: defaults.integer(forKey: Key.animSpeed)) ?? .fast }
         set { defaults.set(newValue.rawValue, forKey: Key.animSpeed); commit() }
     }
-    /// 全局统一动画时长（视图直接引用）
-    var anim: Double { animationSpeed.duration }
+    /// 全局统一动画时长（视图直接引用）。
+    /// 系统开启「减弱动态效果」时一律按瞬时处理，不再叠加自绘动画。
+    var anim: Double {
+        UIAccessibility.isReduceMotionEnabled ? 0 : animationSpeed.duration
+    }
 
     // MARK: 收藏
     var favorites: Set<String> {
