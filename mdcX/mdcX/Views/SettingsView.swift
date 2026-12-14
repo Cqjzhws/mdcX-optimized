@@ -150,7 +150,7 @@ struct SettingsView: View {
                 .pickerStyle(.segmented)
                 .listRowBackground(Color.white.opacity(0.045))
             } header: { header("响应速度", icon: "speedometer") } footer: {
-                Text("极速档下按钮与列表反馈动画约 0.06s，操作跟手度最高。")
+                Text("极速档下页面切换不做过渡，按钮反馈几乎瞬时；快速/柔和档依次更顺滑。系统开启「减弱动态效果」时自动按极速处理。")
                     .font(.system(size: 11))
                     .foregroundColor(.white.opacity(0.4))
             }
