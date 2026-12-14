@@ -47,16 +47,29 @@ struct MXTabItem: Identifiable {
     let icon: String
 }
 
-/// 让 7 个页面全部常驻、只靠透明度切换 —— 与系统 TabView 一致，
-/// 切走再回来不会重建页面（日志、扫描结果、滚动位置都保留）。
+/// 页面常驻策略（2.6.x 优化）：
+/// 首次切到某一格时才真正构建它，之后常驻（日志、扫描结果、滚动位置都保留）。
+/// 之前 7 个页面在启动时全部构建 —— 守护进程要扫 480+ 个 plist、
+/// 两个 UIKit 页面要建整棵视图树，冷启动被这几件事拖住。
 private struct MXPageSwitch: ViewModifier {
     let selection: Int
     let index: Int
+    @State private var visited = false
+
     func body(content: Content) -> some View {
-        content
-            .opacity(selection == index ? 1 : 0)
-            .allowsHitTesting(selection == index)
-            .accessibilityHidden(selection != index)
+        Group {
+            if visited || selection == index {
+                content
+                    .opacity(selection == index ? 1 : 0)
+                    .allowsHitTesting(selection == index)
+                    .accessibilityHidden(selection != index)
+                    // 整屏页面不做淡入淡出：大块 UITable/滚动视图的透明度过渡
+                    // 只会带来整层重绘，底栏胶囊的动画已经足够说明切换了。
+                    .transaction { $0.animation = nil }
+                    // 第一次真正上屏后打标记，之后切走也不销毁
+                    .onAppear { visited = true }
+            }
+        }
     }
 }
 
