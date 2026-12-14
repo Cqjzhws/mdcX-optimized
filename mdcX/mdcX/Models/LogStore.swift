@@ -56,9 +56,15 @@ class LogStore: ObservableObject {
     ]
 
     /// 兼容旧 UI 的整段文本（由 entries 派生）。
-    var rendered: String {
+    /// 复用同一个 formatter：复制日志时不必每次新建。
+    private static let renderedFormatter: DateFormatter = {
         let df = DateFormatter()
         df.dateFormat = "HH:mm:ss"
+        return df
+    }()
+
+    var rendered: String {
+        let df = LogStore.renderedFormatter
         return entries.map { e in
             "\(df.string(from: e.date)) \(e.level.prefix) \(e.text)"
         }.joined(separator: "\n")
